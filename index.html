@@ -1,0 +1,713 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pháo Hoa 2026: Đại Tiệc Âm Thanh & Ánh Sáng</title>
+    <style>
+        body {
+            /* Thay đổi nền đen thành Gradient bầu trời đêm */
+            background: radial-gradient(ellipse at bottom, #1B2735 0%, #090A0F 100%);
+            margin: 0;
+            overflow: hidden;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            user-select: none;
+            height: 100vh;
+            width: 100vw;
+        }
+
+        canvas {
+            display: block;
+            cursor: crosshair;
+            position: absolute;
+            top: 0;
+            left: 0;
+            z-index: 1; /* Canvas nằm trên nền sao và trăng */
+        }
+
+        /* Thêm hiệu ứng Sao lấp lánh bằng CSS */
+        .stars {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            background: transparent;
+            z-index: 0;
+        }
+        
+        .stars::after {
+            content: "";
+            position: absolute;
+            top: -10vh;
+            left: -10vw;
+            width: 120vw;
+            height: 120vh;
+            background-image: 
+                radial-gradient(1px 1px at 10% 10%, #fff, transparent),
+                radial-gradient(1px 1px at 20% 20%, #fff, transparent),
+                radial-gradient(1px 1px at 30% 70%, #fff, transparent),
+                radial-gradient(2px 2px at 40% 40%, #fff, transparent),
+                radial-gradient(1px 1px at 50% 60%, #fff, transparent),
+                radial-gradient(1px 1px at 60% 30%, #fff, transparent),
+                radial-gradient(2px 2px at 70% 80%, #fff, transparent),
+                radial-gradient(1px 1px at 80% 10%, #fff, transparent),
+                radial-gradient(1px 1px at 90% 50%, #fff, transparent);
+            background-size: 200px 200px;
+            opacity: 0.6;
+        }
+
+        /* --- THÊM MẶT TRĂNG --- */
+        .moon {
+            position: fixed;
+            top: 60px;
+            right: 80px;
+            width: 100px;
+            height: 100px;
+            border-radius: 50%;
+            background: radial-gradient(circle at 35% 35%, #fffde8, #f0e68c, #dbd280);
+            box-shadow: 0 0 20px #fffde8, 0 0 60px rgba(255, 253, 232, 0.3);
+            z-index: 0; 
+            opacity: 0.95;
+        }
+
+        #ui-container {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            color: rgba(255, 255, 255, 0.9);
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        h1 {
+            font-size: 24px;
+            margin: 0 0 5px 0;
+            text-shadow: 0 0 10px #fff;
+            font-weight: 300;
+            letter-spacing: 2px;
+        }
+
+        p {
+            font-size: 14px;
+            margin: 0;
+            color: rgba(255, 255, 255, 0.6);
+        }
+
+        #controls {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            pointer-events: auto;
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            justify-content: flex-end;
+            z-index: 10;
+        }
+
+        button {
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            color: white;
+            padding: 8px 15px;
+            border-radius: 20px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-size: 12px;
+            white-space: nowrap;
+        }
+
+        button:hover {
+            background: rgba(255, 255, 255, 0.3);
+            transform: scale(1.05);
+            box-shadow: 0 0 10px rgba(255,255,255,0.2);
+        }
+        
+        button.highlight {
+            background: rgba(255, 215, 0, 0.2);
+            border-color: rgba(255, 215, 0, 0.8);
+            color: #ffd700;
+        }
+
+        #audio-status {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            color: #ffeb3b;
+            font-size: 12px;
+            display: none;
+            z-index: 10;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="stars"></div>
+    <div class="moon"></div>
+
+    <div id="ui-container">
+        <h1>Lễ Hội Pháo Hoa 2026</h1>
+        <p>Đêm Trăng • Chữ chạy • Âm thanh sống động • 🔊 Bật tiếng</p>
+    </div>
+    
+    <div id="audio-status">🔊 Đã bật âm thanh</div>
+
+    <div id="controls">
+        <button onclick="startGreetingSequence()" class="highlight">🎆 Bắn Lời Chúc</button>
+        <button onclick="clearCanvas()">Xóa màn hình</button>
+        <button onclick="toggleAuto()">Bật/Tắt Tự Động</button>
+        <button onclick="toggleMute()" id="mute-btn">Tắt Tiếng</button>
+    </div>
+
+    <canvas id="canvas"></canvas>
+
+    <script>
+        window.requestAnimFrame = (function() {
+            return window.requestAnimationFrame ||
+                window.webkitRequestAnimationFrame ||
+                window.mozRequestAnimationFrame ||
+                function(callback) {
+                    window.setTimeout(callback, 1000 / 60);
+                };
+        })();
+
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        
+        let cw = window.innerWidth;
+        let ch = window.innerHeight;
+        
+        canvas.width = cw;
+        canvas.height = ch;
+
+        const fireworks = [];
+        const particles = [];
+        
+        let hue = 120;
+        
+        let limiterTotal = 5;
+        let limiterTick = 0;
+        let timerTotal = 80;
+        let timerTick = 0;
+        
+        let mousedown = false;
+        let mx, my; 
+        let isAuto = true;
+
+        const textPointsData = {}; 
+        const greetingWords = ["CHÚC", "MỪNG", "NĂM", "MỚI", "2026"];
+        let sequenceQueue = []; 
+        let isSequencing = false;
+
+        // --- HỆ THỐNG ÂM THANH ---
+        let audioCtx;
+        let isMuted = false;
+
+        function initAudio() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+                document.getElementById('audio-status').style.display = 'block';
+                setTimeout(() => {
+                    document.getElementById('audio-status').style.display = 'none';
+                }, 3000);
+            }
+        }
+
+        // Tạo tiếng rít khi bay lên (Chíu....)
+        function playLaunchSound() {
+            if (isMuted || !audioCtx) return;
+            const t = audioCtx.currentTime;
+            const osc = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+
+            osc.type = 'sine'; // Sóng sine cho tiếng rít trong
+            // Tần số tăng dần từ thấp lên cao (200Hz -> 800Hz)
+            osc.frequency.setValueAtTime(200, t);
+            osc.frequency.exponentialRampToValueAtTime(800, t + 1);
+
+            // Âm lượng tăng rồi giảm nhanh
+            gainNode.gain.setValueAtTime(0.02, t);
+            gainNode.gain.linearRampToValueAtTime(0.05, t + 0.5);
+            gainNode.gain.exponentialRampToValueAtTime(0.001, t + 1);
+
+            osc.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(t + 1);
+        }
+
+        // Tạo tiếng nổ (Bùm!)
+        function playExplosionSound(type) {
+            if (isMuted || !audioCtx) return;
+            const t = audioCtx.currentTime;
+            const gainNode = audioCtx.createGain();
+            const filter = audioCtx.createBiquadFilter();
+
+            const bufferSize = audioCtx.sampleRate * 2;
+            const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+            const data = buffer.getChannelData(0);
+            for (let i = 0; i < bufferSize; i++) {
+                data[i] = Math.random() * 2 - 1;
+            }
+
+            const noise = audioCtx.createBufferSource();
+            noise.buffer = buffer;
+            filter.type = 'lowpass';
+            
+            if (type === 'heart' || type === 'text') {
+                filter.frequency.setValueAtTime(600, t);
+                filter.frequency.exponentialRampToValueAtTime(100, t + 0.3);
+                gainNode.gain.setValueAtTime(0.3, t);
+                gainNode.gain.exponentialRampToValueAtTime(0.01, t + 0.8); // Kéo dài âm thanh chút
+            } else if (['square', 'triangle', 'ring'].includes(type)) {
+                filter.frequency.setValueAtTime(800, t);
+                filter.frequency.exponentialRampToValueAtTime(100, t + 0.4);
+                gainNode.gain.setValueAtTime(0.4, t);
+                gainNode.gain.exponentialRampToValueAtTime(0.01, t + 0.6);
+            } else {
+                filter.frequency.setValueAtTime(1000, t);
+                filter.frequency.exponentialRampToValueAtTime(100, t + 0.5);
+                gainNode.gain.setValueAtTime(0.5, t);
+                gainNode.gain.exponentialRampToValueAtTime(0.01, t + 0.8);
+            }
+
+            noise.connect(filter);
+            filter.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+            noise.start();
+            noise.stop(t + 1.2);
+        }
+
+        function toggleMute() {
+            isMuted = !isMuted;
+            document.getElementById('mute-btn').innerText = isMuted ? "Bật Tiếng" : "Tắt Tiếng";
+        }
+
+        function random(min, max) {
+            return Math.random() * (max - min) + min;
+        }
+
+        function calculateDistance(p1x, p1y, p2x, p2y) {
+            const xDistance = p1x - p2x;
+            const yDistance = p1y - p2y;
+            return Math.sqrt(Math.pow(xDistance, 2) + Math.pow(yDistance, 2));
+        }
+
+        function initTextPoints(text) {
+            const tmpCanvas = document.createElement('canvas');
+            const tmpCtx = tmpCanvas.getContext('2d');
+            tmpCanvas.width = 600;
+            tmpCanvas.height = 200;
+            
+            tmpCtx.font = 'bold 100px Arial';
+            tmpCtx.fillStyle = '#fff';
+            tmpCtx.textAlign = 'center';
+            tmpCtx.textBaseline = 'middle';
+            tmpCtx.fillText(text, tmpCanvas.width/2, tmpCanvas.height/2);
+
+            const imageData = tmpCtx.getImageData(0, 0, tmpCanvas.width, tmpCanvas.height);
+            const data = imageData.data;
+            const points = [];
+            const step = 5; 
+
+            for (let y = 0; y < tmpCanvas.height; y += step) {
+                for (let x = 0; x < tmpCanvas.width; x += step) {
+                    const index = (y * tmpCanvas.width + x) * 4;
+                    if (data[index + 3] > 128) { 
+                        points.push({
+                            x: x - tmpCanvas.width/2,
+                            y: y - tmpCanvas.height/2
+                        });
+                    }
+                }
+            }
+            return points;
+        }
+
+        greetingWords.forEach(word => {
+            textPointsData[word] = initTextPoints(word);
+        });
+
+        // --- LỚP FIREWORK ---
+        class Firework {
+            constructor(sx, sy, tx, ty, type, textPayload) {
+                this.x = sx;
+                this.y = sy;
+                this.sx = sx;
+                this.sy = sy;
+                this.tx = tx;
+                this.ty = ty;
+                
+                this.distanceToTarget = calculateDistance(sx, sy, tx, ty);
+                this.distanceTraveled = 0;
+                
+                this.coordinates = [];
+                this.coordinateCount = 3;
+                while (this.coordinateCount--) {
+                    this.coordinates.push([this.x, this.y]);
+                }
+                
+                this.angle = Math.atan2(ty - sy, tx - sx);
+                this.speed = 2;
+                this.acceleration = 1.05;
+                this.brightness = random(50, 70);
+                this.targetRadius = 1;
+                
+                this.type = type || 'normal';
+                this.textPayload = textPayload || ''; 
+                
+                // Phát âm thanh rít khi bắt đầu bắn
+                playLaunchSound();
+            }
+
+            update(index) {
+                this.coordinates.pop();
+                this.coordinates.unshift([this.x, this.y]);
+
+                if (this.targetRadius < 8) this.targetRadius += 0.3;
+                else this.targetRadius = 1;
+
+                this.speed *= this.acceleration;
+
+                const vx = Math.cos(this.angle) * this.speed;
+                const vy = Math.sin(this.angle) * this.speed;
+                
+                this.distanceTraveled = calculateDistance(this.sx, this.sy, this.x + vx, this.y + vy);
+
+                if (this.distanceTraveled >= this.distanceToTarget) {
+                    playExplosionSound(this.type);
+                    createParticles(this.tx, this.ty, this.type, this.textPayload);
+                    fireworks.splice(index, 1);
+                } else {
+                    this.x += vx;
+                    this.y += vy;
+                }
+            }
+
+            draw() {
+                ctx.beginPath();
+                ctx.moveTo(this.coordinates[this.coordinates.length - 1][0], this.coordinates[this.coordinates.length - 1][1]);
+                ctx.lineTo(this.x, this.y);
+                ctx.strokeStyle = 'hsl(' + hue + ', 100%, ' + this.brightness + '%)';
+                ctx.stroke();
+                
+                if (['text', 'heart', 'square', 'triangle', 'ring'].includes(this.type)) {
+                    ctx.beginPath();
+                    ctx.arc(this.tx, this.ty, this.targetRadius, 0, Math.PI * 2);
+                    ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+                    ctx.stroke();
+                }
+            }
+        }
+
+        // --- LỚP PARTICLE ---
+        class Particle {
+            constructor(x, y, hue, type, velocity) {
+                this.x = x;
+                this.y = y;
+                this.coordinates = [];
+                this.coordinateCount = 5;
+                while (this.coordinateCount--) {
+                    this.coordinates.push([this.x, this.y]);
+                }
+                
+                this.hue = random(hue - 20, hue + 20);
+                this.brightness = random(50, 80);
+                this.alpha = 1; 
+                
+                // THAY ĐỔI: Decay nhỏ hơn để tồn tại lâu hơn
+                // Cũ: 0.015 - 0.03
+                // Mới: 0.005 - 0.015
+                this.decay = random(0.005, 0.015);
+
+                if (type === 'text') {
+                    this.friction = 0.94; // Ma sát ít hơn chút để chữ to hơn
+                    this.gravity = 0.1; 
+                    this.angle = velocity.angle;
+                    this.speed = velocity.speed;
+                    this.decay = 0.005; // Chữ giữ cực lâu
+                } else if (['heart', 'square', 'triangle', 'ring'].includes(type)) {
+                    // THAY ĐỔI: Ma sát cao hơn (gần 1 hơn) để bay xa hơn
+                    this.friction = 0.96; 
+                    this.gravity = 0.6; 
+                    this.angle = velocity.angle;
+                    this.speed = velocity.speed;
+                    this.decay = 0.008;
+                } else { 
+                    // THAY ĐỔI: Ma sát để pháo thường bung to
+                    this.friction = 0.96;
+                    this.gravity = 1;
+                    this.angle = random(0, Math.PI * 2);
+                    // THAY ĐỔI: Tăng tốc độ nổ ban đầu
+                    this.speed = random(2, 18); 
+                }
+            }
+
+            update(index) {
+                this.coordinates.pop();
+                this.coordinates.unshift([this.x, this.y]);
+                this.speed *= this.friction;
+                this.x += Math.cos(this.angle) * this.speed;
+                this.y += Math.sin(this.angle) * this.speed + this.gravity;
+                this.alpha -= this.decay;
+
+                if (this.alpha <= this.decay) {
+                    particles.splice(index, 1);
+                }
+            }
+
+            draw() {
+                ctx.beginPath();
+                ctx.moveTo(this.coordinates[this.coordinates.length - 1][0], this.coordinates[this.coordinates.length - 1][1]);
+                ctx.lineTo(this.x, this.y);
+                ctx.strokeStyle = 'hsla(' + this.hue + ', 100%, ' + this.brightness + '%, ' + this.alpha + ')';
+                ctx.stroke();
+            }
+        }
+
+        // --- HÀM TẠO HẠT ---
+        function createParticles(x, y, type, textPayload) {
+            let particleCount = 120; // Tăng số lượng hạt
+            
+            if (type === 'text' && textPayload) {
+                const points = textPointsData[textPayload];
+                if (!points) return;
+                
+                let scale = 1.0;
+                for (let i = 0; i < points.length; i++) {
+                    if (Math.random() < 0.2) continue; 
+
+                    let p = points[i];
+                    let targetX = p.x * scale;
+                    let targetY = p.y * scale;
+                    let angle = Math.atan2(targetY, targetX);
+                    // THAY ĐỔI: Giảm mẫu số để tăng tốc độ -> Chữ to hơn
+                    let speed = Math.sqrt(targetX*targetX + targetY*targetY) / 10; 
+
+                    particles.push(new Particle(x, y, hue, 'text', { angle, speed }));
+                }
+                return;
+            }
+
+            if (type === 'heart') {
+                // THAY ĐỔI: Tăng kích thước tim
+                let heartScale = 0.5; 
+                for (let i = 0; i < particleCount; i++) {
+                    let t = (Math.PI * 2 * i) / particleCount;
+                    let dx = 16 * Math.pow(Math.sin(t), 3);
+                    let dy = -(13 * Math.cos(t) - 5 * Math.cos(2*t) - 2 * Math.cos(3*t) - Math.cos(4*t));
+                    
+                    dx *= heartScale; dy *= heartScale;
+                    let angle = Math.atan2(dy, dx);
+                    let speed = Math.sqrt(dx * dx + dy * dy);
+                    speed *= random(0.9, 1.1);
+
+                    particles.push(new Particle(x, y, hue, 'heart', { angle, speed }));
+                }
+                return;
+            }
+
+            if (type === 'ring') {
+                for (let i = 0; i < particleCount; i++) {
+                    let angle = (Math.PI * 2 * i) / particleCount;
+                    // THAY ĐỔI: Tăng bán kính vòng
+                    let speed = 6; 
+                    speed *= random(0.95, 1.05); 
+                    particles.push(new Particle(x, y, hue, 'ring', { angle, speed }));
+                }
+                return;
+            }
+
+            if (type === 'square') {
+                let sideCount = particleCount / 4;
+                let startAngle = Math.PI / 4;
+                // THAY ĐỔI: Tăng kích thước cạnh (7 thay vì 5)
+                let size = 7;
+                for (let s = 0; s < 4; s++) {
+                    for (let i = 0; i < sideCount; i++) {
+                        let t = i / sideCount;
+                        let angle1 = startAngle + (s * Math.PI/2);
+                        let angle2 = startAngle + ((s+1) * Math.PI/2);
+                        
+                        let x1 = Math.cos(angle1) * size; let y1 = Math.sin(angle1) * size;
+                        let x2 = Math.cos(angle2) * size; let y2 = Math.sin(angle2) * size;
+                        
+                        let tx = x1 + (x2 - x1) * t;
+                        let ty = y1 + (y2 - y1) * t;
+                        
+                        let angle = Math.atan2(ty, tx);
+                        let speed = Math.sqrt(tx*tx + ty*ty);
+                        
+                        particles.push(new Particle(x, y, hue, 'square', { angle, speed }));
+                    }
+                }
+                return;
+            }
+
+            if (type === 'triangle') {
+                let sideCount = particleCount / 3;
+                let angles = [-Math.PI/2, Math.PI/6, 5*Math.PI/6]; 
+                let size = 7;
+                
+                for (let s = 0; s < 3; s++) {
+                    let angle1 = angles[s];
+                    let angle2 = angles[(s+1)%3];
+                    
+                    let x1 = Math.cos(angle1) * size; let y1 = Math.sin(angle1) * size;
+                    let x2 = Math.cos(angle2) * size; let y2 = Math.sin(angle2) * size;
+                    
+                    for (let i = 0; i < sideCount; i++) {
+                        let t = i / sideCount;
+                        let tx = x1 + (x2 - x1) * t;
+                        let ty = y1 + (y2 - y1) * t;
+                        let angle = Math.atan2(ty, tx);
+                        let speed = Math.sqrt(tx*tx + ty*ty);
+                        particles.push(new Particle(x, y, hue, 'triangle', { angle, speed }));
+                    }
+                }
+                return;
+            }
+
+            particleCount = 100;
+            for (let i = 0; i < particleCount; i++) {
+                particles.push(new Particle(x, y, hue, 'normal', {}));
+            }
+        }
+
+        function startGreetingSequence() {
+            sequenceQueue = [];
+            let delayAccumulator = 0;
+            const delayStep = 120; // Tăng delay chút vì pháo nổ lâu hơn
+
+            greetingWords.forEach((word) => {
+                sequenceQueue.push({
+                    text: word,
+                    delay: delayAccumulator
+                });
+                delayAccumulator += delayStep;
+            });
+            isSequencing = true;
+            isAuto = false; 
+        }
+
+        function loop() {
+            requestAnimFrame(loop);
+            hue += 0.5;
+
+            ctx.globalCompositeOperation = 'destination-out';
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+            ctx.fillRect(0, 0, cw, ch);
+            ctx.globalCompositeOperation = 'lighter';
+
+            let i = fireworks.length;
+            while (i--) {
+                fireworks[i].draw();
+                fireworks[i].update(i);
+            }
+
+            let k = particles.length;
+            while (k--) {
+                particles[k].draw();
+                particles[k].update(k);
+            }
+
+            if (isSequencing && sequenceQueue.length > 0) {
+                if (sequenceQueue[0].delay <= 0) {
+                    let item = sequenceQueue.shift();
+                    fireworks.push(new Firework(cw / 2, ch, cw / 2, ch * 0.3, 'text', item.text));
+                } else {
+                    sequenceQueue[0].delay--;
+                }
+                
+                if (sequenceQueue.length === 0) {
+                    setTimeout(() => { isAuto = true; }, 5000); // Đợi lâu hơn mới auto lại
+                    isSequencing = false;
+                }
+            }
+
+            if (timerTick >= timerTotal) {
+                if (!mousedown && isAuto && !isSequencing) {
+                    let rand = Math.random();
+                    let type = 'normal';
+                    let text = '';
+                    
+                    if (rand > 0.90) { type = 'text'; text = '2026'; }
+                    else if (rand > 0.75) type = 'heart';
+                    else if (rand > 0.60) type = 'ring';
+                    else if (rand > 0.45) type = 'square';
+                    else if (rand > 0.30) type = 'triangle';
+
+                    let targetX = random(cw * 0.1, cw * 0.9);
+                    let targetY = random(ch * 0.1, ch * 0.5);
+
+                    fireworks.push(new Firework(cw / 2, ch, targetX, targetY, type, text));
+                    
+                    if (type === 'text') timerTick = -50; // Delay lâu hơn cho chữ
+                    else timerTick = 0;
+                }
+            } else {
+                timerTick++;
+            }
+
+            if (limiterTick >= limiterTotal) {
+                if (mousedown) {
+                    fireworks.push(new Firework(cw / 2, ch, mx, my, 'normal'));
+                    limiterTick = 0;
+                }
+            } else {
+                limiterTick++;
+            }
+        }
+
+        // --- EVENT LISTENERS ---
+        canvas.addEventListener('mousemove', e => {
+            mx = e.pageX - canvas.offsetLeft;
+            my = e.pageY - canvas.offsetTop;
+        });
+        canvas.addEventListener('mousedown', e => {
+            e.preventDefault(); mousedown = true; initAudio();
+        });
+        canvas.addEventListener('mouseup', e => {
+            e.preventDefault(); mousedown = false;
+        });
+        canvas.addEventListener('touchstart', e => {
+            e.preventDefault(); mousedown = true; initAudio();
+            mx = e.touches[0].pageX - canvas.offsetLeft;
+            my = e.touches[0].pageY - canvas.offsetTop;
+        });
+        canvas.addEventListener('touchend', e => {
+            e.preventDefault(); mousedown = false;
+        });
+        canvas.addEventListener('touchmove', e => {
+            e.preventDefault(); 
+            mx = e.touches[0].pageX - canvas.offsetLeft;
+            my = e.touches[0].pageY - canvas.offsetTop;
+        });
+        window.addEventListener('resize', () => {
+            cw = window.innerWidth;
+            ch = window.innerHeight;
+            canvas.width = cw;
+            canvas.height = ch;
+        });
+
+        function clearCanvas() {
+            fireworks.length = 0;
+            particles.length = 0;
+            ctx.clearRect(0, 0, cw, ch);
+        }
+        function toggleAuto() {
+            isAuto = !isAuto;
+            isSequencing = false; 
+            sequenceQueue = [];
+        }
+
+        window.onload = loop;
+
+    </script>
+</body>
+</html>
