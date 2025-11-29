@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Màn Trình Diễn Pháo Hoa Chúc Mừng Năm mới 2026 </title>
+    <style>
+        body {
+            background: #000;
+            margin: 0;
+            overflow: hidden; /* Ẩn thanh cuộn */
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            user-select: none; /* Ngăn bôi đen văn bản khi click liên tục */
+        }
+
+        canvas {
+            display: block;
+            cursor: crosshair; /* Con trỏ hình chữ thập để dễ ngắm bắn */
+        }
+
+        #ui-container {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            color: rgba(255, 255, 255, 0.8);
+            pointer-events: none; /* Để nhấp chuột xuyên qua chữ */
+            z-index: 10;
+        }
+
+        h1 {
+            font-size: 24px;
+            margin: 0 0 5px 0;
+            text-shadow: 0 0 10px #fff;
+            font-weight: 300;
+            letter-spacing: 2px;
+        }
+
+        p {
+            font-size: 14px;
+            margin: 0;
+            color: rgba(255, 255, 255, 0.5);
+        }
+
+        #controls {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            pointer-events: auto;
+            display: flex;
+            gap: 10px;
+        }
+
+        button {
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            color: white;
+            padding: 8px 15px;
+            border-radius: 20px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-size: 12px;
+        }
+
+        button:hover {
+            background: rgba(255, 255, 255, 0.3);
+            transform: scale(1.05);
+        }
+
+        #audio-status {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            color: #ffeb3b;
+            font-size: 12px;
+            display: none; /* Ẩn mặc định */
+        }
+    </style>
+</head>
+<body>
+
+    <div id="ui-container">
+        <h1>Lễ Hội Pháo Hoa 2026</h1>
+        <p>Chúc Mọi Người Một Năm Mới Bình An Và Hạnh Phúc Bên Gia Đình</p>
+        <p>Gồm: Hình tròn • Trái tim • Chữ 2026 • 🔊 Chạm để bật tiếng</p>
+    </div>
+    
+    <div id="audio-status">🔊 Đã bật âm thanh</div>
+
+    <div id="controls">
+        <button onclick="clearCanvas()">Xóa màn hình</button>
+        <button onclick="toggleAuto()">Bật/Tắt Tự Động</button>
+        <button onclick="toggleMute()" id="mute-btn">Tắt Tiếng</button>
+    </div>
+
+    <canvas id="canvas"></canvas>
+
+    <script>
+        // Cấu hình cơ bản
+        window.requestAnimFrame = (function() {
+            return window.requestAnimationFrame ||
+                window.webkitRequestAnimationFrame ||
+                window.mozRequestAnimationFrame ||
+                function(callback) {
+                    window.setTimeout(callback, 1000 / 60);
+                };
+        })();
+
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        
+        // Kích thước màn hình
+        let cw = window.innerWidth;
+        let ch = window.innerHeight;
+        
+        canvas.width = cw;
+        canvas.height = ch;
+
+        // Các biến lưu trữ đối tượng
+        const fireworks = [];
+        const particles = [];
+        
+        // Màu sắc cơ bản (Hue)
+        let hue = 120;
+        
+        // Bộ đếm thời gian
+        let limiterTotal = 5;
+        let limiterTick = 0;
+        let timerTotal = 80;
+        let timerTick = 0;
+        
+        let mousedown = false;
+        let mx, my; 
+        let isAuto = true;
+
+        // --- HỆ THỐNG ÂM THANH (WEB AUDIO API) ---
+        let audioCtx;
+        let isMuted = false;
+
+        function initAudio() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+                document.getElementById('audio-status').style.display = 'block';
+                setTimeout(() => {
+                    document.getElementById('audio-status').style.display = 'none';
+                }, 3000);
+            }
+        }
+
+        // Tạo tiếng nổ giả lập (Procedural Sound)
+        function playExplosionSound(type) {
+            if (isMuted || !audioCtx) return;
+
+            // Tạo bộ tạo dao động và bộ điều chỉnh âm lượng
+            const t = audioCtx.currentTime;
+            const gainNode = audioCtx.createGain();
+            const filter = audioCtx.createBiquadFilter();
+
+            // Tạo tiếng ồn trắng (White Noise) cho tiếng nổ
+            const bufferSize = audioCtx.sampleRate * 2; // 2 giây
+            const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+            const data = buffer.getChannelData(0);
+            for (let i = 0; i < bufferSize; i++) {
+                data[i] = Math.random() * 2 - 1;
+            }
+
+            const noise = audioCtx.createBufferSource();
+            noise.buffer = buffer;
+
+            // Cấu hình bộ lọc để tiếng nổ trầm hơn
+            filter.type = 'lowpass';
+            
+            // Tùy chỉnh âm thanh dựa trên loại pháo hoa
+            if (type === 'heart') {
+                // Tiếng nổ êm hơn, lãng mạn hơn
+                filter.frequency.setValueAtTime(600, t);
+                filter.frequency.exponentialRampToValueAtTime(100, t + 0.3);
+                gainNode.gain.setValueAtTime(0.3, t);
+                gainNode.gain.exponentialRampToValueAtTime(0.01, t + 0.5);
+            } else if (type === 'text') {
+                // Tiếng nổ giòn, ngắn
+                filter.frequency.setValueAtTime(1200, t);
+                filter.frequency.exponentialRampToValueAtTime(100, t + 0.2);
+                gainNode.gain.setValueAtTime(0.4, t);
+                gainNode.gain.exponentialRampToValueAtTime(0.01, t + 0.3);
+            } else {
+                // Tiếng nổ lớn bình thường
+                filter.frequency.setValueAtTime(1000, t);
+                filter.frequency.exponentialRampToValueAtTime(100, t + 0.5);
+                gainNode.gain.setValueAtTime(0.5, t);
+                gainNode.gain.exponentialRampToValueAtTime(0.01, t + 0.5);
+            }
+
+            // Kết nối các nút âm thanh: Nguồn ồn -> Bộ lọc -> Âm lượng -> Loa
+            noise.connect(filter);
+            filter.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+
+            noise.start();
+            noise.stop(t + 1); // Dừng sau 1 giây
+        }
+
+        function toggleMute() {
+            isMuted = !isMuted;
+            document.getElementById('mute-btn').innerText = isMuted ? "Bật Tiếng" : "Tắt Tiếng";
+        }
+
+        // Lưu trữ tọa độ điểm cho chữ "2026"
+        let textPoints2026 = [];
+
+        // Hàm tiện ích
+        function random(min, max) {
+            return Math.random() * (max - min) + min;
+        }
+
+        function calculateDistance(p1x, p1y, p2x, p2y) {
+            const xDistance = p1x - p2x;
+            const yDistance = p1y - p2y;
+            return Math.sqrt(Math.pow(xDistance, 2) + Math.pow(yDistance, 2));
+        }
+
+        // HÀM TẠO TỌA ĐỘ CHO CHỮ "2026"
+        function initTextPoints(text) {
+            const tmpCanvas = document.createElement('canvas');
+            const tmpCtx = tmpCanvas.getContext('2d');
+            tmpCanvas.width = 500;
+            tmpCanvas.height = 200;
+            
+            // Vẽ chữ lên canvas ảo
+            tmpCtx.font = 'bold 120px Arial';
+            tmpCtx.fillStyle = '#fff';
+            tmpCtx.textAlign = 'center';
+            tmpCtx.textBaseline = 'middle';
+            tmpCtx.fillText(text, tmpCanvas.width/2, tmpCanvas.height/2);
+
+            // Quét pixel
+            const imageData = tmpCtx.getImageData(0, 0, tmpCanvas.width, tmpCanvas.height);
+            const data = imageData.data;
+            const points = [];
+            const step = 4; // Độ phân giải (càng nhỏ càng nhiều điểm)
+
+            for (let y = 0; y < tmpCanvas.height; y += step) {
+                for (let x = 0; x < tmpCanvas.width; x += step) {
+                    const index = (y * tmpCanvas.width + x) * 4;
+                    // Nếu pixel không trong suốt (có màu)
+                    if (data[index + 3] > 128) { 
+                        points.push({
+                            x: x - tmpCanvas.width/2, // Căn giữa
+                            y: y - tmpCanvas.height/2
+                        });
+                    }
+                }
+            }
+            return points;
+        }
+
+        // Khởi tạo điểm cho chữ 2026
+        textPoints2026 = initTextPoints("2026");
+
+        // ==========================================
+        // LỚP ĐỐI TƯỢNG: FIREWORK (Tên lửa)
+        // ==========================================
+        class Firework {
+            constructor(sx, sy, tx, ty, type) {
+                this.x = sx;
+                this.y = sy;
+                this.sx = sx;
+                this.sy = sy;
+                this.tx = tx;
+                this.ty = ty;
+                
+                this.distanceToTarget = calculateDistance(sx, sy, tx, ty);
+                this.distanceTraveled = 0;
+                
+                this.coordinates = [];
+                this.coordinateCount = 3;
+                while (this.coordinateCount--) {
+                    this.coordinates.push([this.x, this.y]);
+                }
+                
+                this.angle = Math.atan2(ty - sy, tx - sx);
+                this.speed = 2;
+                this.acceleration = 1.05;
+                this.brightness = random(50, 70);
+                this.targetRadius = 1;
+                
+                // Loại pháo hoa: 'normal', 'heart', 'text'
+                this.type = type || 'normal'; 
+            }
+
+            update(index) {
+                this.coordinates.pop();
+                this.coordinates.unshift([this.x, this.y]);
+
+                if (this.targetRadius < 8) this.targetRadius += 0.3;
+                else this.targetRadius = 1;
+
+                this.speed *= this.acceleration;
+
+                const vx = Math.cos(this.angle) * this.speed;
+                const vy = Math.sin(this.angle) * this.speed;
+                
+                this.distanceTraveled = calculateDistance(this.sx, this.sy, this.x + vx, this.y + vy);
+
+                if (this.distanceTraveled >= this.distanceToTarget) {
+                    // Phát âm thanh nổ
+                    playExplosionSound(this.type);
+                    
+                    // Truyền loại pháo hoa vào hàm tạo hạt
+                    createParticles(this.tx, this.ty, this.type);
+                    fireworks.splice(index, 1);
+                } else {
+                    this.x += vx;
+                    this.y += vy;
+                }
+            }
+
+            draw() {
+                ctx.beginPath();
+                ctx.moveTo(this.coordinates[this.coordinates.length - 1][0], this.coordinates[this.coordinates.length - 1][1]);
+                ctx.lineTo(this.x, this.y);
+                ctx.strokeStyle = 'hsl(' + hue + ', 100%, ' + this.brightness + '%)';
+                ctx.stroke();
+
+                if (this.type === 'text') {
+                    // Hiển thị điểm đích rõ hơn cho pháo hoa chữ
+                    ctx.beginPath();
+                    ctx.arc(this.tx, this.ty, this.targetRadius, 0, Math.PI * 2);
+                    ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+                    ctx.stroke();
+                }
+            }
+        }
+
+        // ==========================================
+        // LỚP ĐỐI TƯỢNG: PARTICLE (Hạt nổ)
+        // ==========================================
+        class Particle {
+            constructor(x, y, hue, type, velocity) {
+                this.x = x;
+                this.y = y;
+                this.coordinates = [];
+                this.coordinateCount = 5;
+                while (this.coordinateCount--) {
+                    this.coordinates.push([this.x, this.y]);
+                }
+                
+                this.hue = random(hue - 20, hue + 20);
+                this.brightness = random(50, 80);
+                this.alpha = 1; 
+                this.decay = random(0.015, 0.03); // Tốc độ mờ
+
+                // Thiết lập vật lý dựa trên loại
+                if (type === 'text') {
+                    this.friction = 0.90; // Phanh gấp để giữ hình chữ
+                    this.gravity = 0.2;   // Rơi chậm
+                    this.angle = velocity.angle;
+                    this.speed = velocity.speed;
+                    this.decay = 0.008;   // Giữ chữ lâu hơn
+                } else if (type === 'heart') {
+                    this.friction = 0.96;
+                    this.gravity = 0.8;
+                    this.angle = velocity.angle;
+                    this.speed = velocity.speed;
+                    this.decay = 0.012;
+                } else { // Normal
+                    this.friction = 0.95;
+                    this.gravity = 1;
+                    this.angle = random(0, Math.PI * 2);
+                    this.speed = random(1, 10);
+                }
+            }
+
+            update(index) {
+                this.coordinates.pop();
+                this.coordinates.unshift([this.x, this.y]);
+                this.speed *= this.friction;
+                this.x += Math.cos(this.angle) * this.speed;
+                this.y += Math.sin(this.angle) * this.speed + this.gravity;
+                this.alpha -= this.decay;
+
+                if (this.alpha <= this.decay) {
+                    particles.splice(index, 1);
+                }
+            }
+
+            draw() {
+                ctx.beginPath();
+                ctx.moveTo(this.coordinates[this.coordinates.length - 1][0], this.coordinates[this.coordinates.length - 1][1]);
+                ctx.lineTo(this.x, this.y);
+                ctx.strokeStyle = 'hsla(' + this.hue + ', 100%, ' + this.brightness + '%, ' + this.alpha + ')';
+                ctx.stroke();
+            }
+        }
+
+        // HÀM TẠO HẠT (Xử lý các loại hình dáng)
+        function createParticles(x, y, type) {
+            let particleCount = 0;
+            
+            // --- LOẠI 1: CHỮ 2026 ---
+            if (type === 'text') {
+                // Tỷ lệ phóng to chữ
+                let scale = 1.2; 
+                // Duyệt qua các điểm đã quét được của chữ "2026"
+                for (let i = 0; i < textPoints2026.length; i++) {
+                    // Lấy mẫu ngẫu nhiên khoảng 80% số điểm để không quá nặng
+                    if (Math.random() < 0.2) continue;
+
+                    let p = textPoints2026[i];
+                    
+                    // Tạo vận tốc nhỏ để chữ "bung" ra nhẹ nhàng từ tâm
+                    // Vị trí đích = (x,y) + offset điểm p
+                    let targetX = p.x * scale;
+                    let targetY = p.y * scale;
+                    
+                    // Tính góc bung ra từ tâm vụ nổ
+                    let angle = Math.atan2(targetY, targetX);
+                    // Tốc độ ban đầu để hạt bay đến vị trí chữ
+                    let speed = Math.sqrt(targetX*targetX + targetY*targetY) / 10; 
+
+                    // Thêm chút ngẫu nhiên
+                    particles.push(new Particle(x, y, hue, 'text', {
+                        angle: angle,
+                        speed: speed
+                    }));
+                }
+                return;
+            }
+
+            // --- LOẠI 2: TRÁI TIM ---
+            if (type === 'heart') {
+                particleCount = 100;
+                let heartScale = 0.35;
+                for (let i = 0; i < particleCount; i++) {
+                    let t = (Math.PI * 2 * i) / particleCount;
+                    let dx = 16 * Math.pow(Math.sin(t), 3);
+                    let dy = -(13 * Math.cos(t) - 5 * Math.cos(2*t) - 2 * Math.cos(3*t) - Math.cos(4*t));
+                    
+                    dx *= heartScale;
+                    dy *= heartScale;
+
+                    let angle = Math.atan2(dy, dx);
+                    let speed = Math.sqrt(dx * dx + dy * dy);
+                    speed *= random(0.9, 1.1);
+
+                    particles.push(new Particle(x, y, hue, 'heart', { angle, speed }));
+                }
+                return;
+            }
+
+            // --- LOẠI 3: BÌNH THƯỜNG (TRÒN) ---
+            particleCount = 80;
+            for (let i = 0; i < particleCount; i++) {
+                particles.push(new Particle(x, y, hue, 'normal', {}));
+            }
+        }
+
+        // ==========================================
+        // VÒNG LẶP CHÍNH
+        // ==========================================
+        function loop() {
+            requestAnimFrame(loop);
+            hue += 0.5;
+
+            ctx.globalCompositeOperation = 'destination-out';
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+            ctx.fillRect(0, 0, cw, ch);
+            ctx.globalCompositeOperation = 'lighter';
+
+            let i = fireworks.length;
+            while (i--) {
+                fireworks[i].draw();
+                fireworks[i].update(i);
+            }
+
+            let k = particles.length;
+            while (k--) {
+                particles[k].draw();
+                particles[k].update(k);
+            }
+
+            // Tự động bắn
+            if (timerTick >= timerTotal) {
+                if (!mousedown && isAuto) {
+                    // Tỷ lệ xuất hiện: 50% Thường, 30% Trái tim, 20% Chữ 2026
+                    let rand = Math.random();
+                    let type = 'normal';
+                    
+                    if (rand > 0.8) type = 'text';
+                    else if (rand > 0.5) type = 'heart';
+
+                    // Chỉnh tọa độ đích phù hợp với loại
+                    let targetX = random(cw * 0.2, cw * 0.8);
+                    let targetY = random(ch * 0.1, ch * 0.4); // Bắn cao hơn chút
+
+                    fireworks.push(new Firework(cw / 2, ch, targetX, targetY, type));
+                    
+                    // Nếu là chữ, delay lâu hơn chút để người xem kịp đọc
+                    if (type === 'text') timerTick = -40; 
+                    else timerTick = 0;
+                }
+            } else {
+                timerTick++;
+            }
+
+            // Click chuột (Mặc định bắn pháo thường)
+            if (limiterTick >= limiterTotal) {
+                if (mousedown) {
+                    fireworks.push(new Firework(cw / 2, ch, mx, my, 'normal'));
+                    limiterTick = 0;
+                }
+            } else {
+                limiterTick++;
+            }
+        }
+
+        // Event Listeners (Giữ nguyên như cũ)
+        canvas.addEventListener('mousemove', function(e) {
+            mx = e.pageX - canvas.offsetLeft;
+            my = e.pageY - canvas.offsetTop;
+        });
+        canvas.addEventListener('mousedown', function(e) {
+            e.preventDefault(); 
+            mousedown = true;
+            initAudio(); // Bật âm thanh khi click lần đầu
+        });
+        canvas.addEventListener('mouseup', function(e) {
+            e.preventDefault(); mousedown = false;
+        });
+        canvas.addEventListener('touchstart', function(e) {
+            e.preventDefault(); 
+            mousedown = true;
+            initAudio(); // Bật âm thanh khi chạm lần đầu
+            mx = e.touches[0].pageX - canvas.offsetLeft;
+            my = e.touches[0].pageY - canvas.offsetTop;
+        });
+        canvas.addEventListener('touchend', function(e) {
+            e.preventDefault(); mousedown = false;
+        });
+        canvas.addEventListener('touchmove', function(e) {
+            e.preventDefault(); 
+            mx = e.touches[0].pageX - canvas.offsetLeft;
+            my = e.touches[0].pageY - canvas.offsetTop;
+        });
+        window.addEventListener('resize', function() {
+            cw = window.innerWidth;
+            ch = window.innerHeight;
+            canvas.width = cw;
+            canvas.height = ch;
+        });
+
+        function clearCanvas() {
+            fireworks.length = 0;
+            particles.length = 0;
+            ctx.clearRect(0, 0, cw, ch);
+        }
+        function toggleAuto() {
+            isAuto = !isAuto;
+        }
+
+        window.onload = loop;
+
+    </script>
+</body>
+</html>
